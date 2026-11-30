@@ -1,0 +1,22 @@
+# Private credentials
+.env
+.env.*
+!.env.example
+/app/config/database.php
+
+# Dependencies
+/vendor/
+/node_modules/
+
+# Temporary files
+*.log
+/cache/
+/tmp/
+
+# IDE settings
+.idea/
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db
