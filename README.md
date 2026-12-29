@@ -183,49 +183,84 @@ The tests use their own `foodloop_test` database and a temporary copy of the app
 - Report files are not in the ZIP because they have team names and student IDs. Share them separately only with the right people.
 - Main code is in `app`, `database`, and `public`.
 
-### Contributing changes to GitHub
+### How to work together on GitHub
 
-The repository is public, so anyone can view and clone it. Only people with write access can push branches to this repository.
+Three kinds of branch (a branch is a separate copy of the code):
 
-#### Repository owner: give a team member access
+- `main`: the tested, final version.
+- `develop`: where everyone's work is put together.
+- `feature/...`: your own space for one task.
 
-1. Ask the member for their GitHub username.
-2. Open the repository on GitHub and select **Settings**.
-3. In the sidebar, open **Collaborators** (it may be named **Collaborators and teams**).
-4. Select **Add people**, enter their username, and send the invitation.
-5. Ask them to accept the GitHub invitation. They must use their own GitHub account; do not share your password or app key.
+**Never change `main` or `develop` directly.** Work on a `feature/...` branch.
 
-#### Team member: push a change
+#### Owner: add a member (once)
 
-After accepting the invitation, open PowerShell and clone the repository. You only need to clone it once:
+On GitHub, open **Settings**, then **Collaborators**, then **Add people**. Enter the member's GitHub username. The member must accept the invitation.
+
+#### Member: get the project (once)
 
 ```powershell
 git clone https://github.com/Cavennnn/CSE6214-Software-Engineering-Fundamentals---Group-Project.git
 cd CSE6214-Software-Engineering-Fundamentals---Group-Project
+composer install
 ```
 
-Before starting work, get the latest `develop` and make a feature branch. Replace `your-change` with a short name for the work:
+Then set up the app using the steps near the top of this page.
+
+#### Step 1: get the latest code and make your branch
+
+Change `your-task` to a short name for your work.
 
 ```powershell
 git switch develop
 git pull origin develop
-git switch -c feature/your-change
+git switch -c feature/your-task
 ```
 
-Make and test the changes. Stage only the files you intend to share, then commit and push your branch:
+#### Step 2: change the code and test it
+
+Edit the files and check the website. Then start MySQL and run the tests. The last line should say `0 failed`.
+
+```powershell
+& 'C:\xampp\php\php.exe' tests\run.php
+```
+
+#### Step 3: upload your work
+
+`git status` lists the files you changed. Add each one you want to share.
 
 ```powershell
 git status
-git add path\to\changed-file
-git commit -m "Describe your change"
-git push -u origin feature/your-change
+git add path\to\your-file
+git commit -m "Say what you changed"
+git push -u origin feature/your-task
 ```
 
-On GitHub, open a pull request with **base** `develop` and **compare** `feature/your-change`. The owner reviews and merges it. `main` receives only tested releases from `develop`. After it is merged, update your local `develop` before starting another change:
+#### Step 4: ask to add it to the team code
+
+1. Open the repository on GitHub and click **Compare & pull request**.
+2. Change **base** to `develop`.
+3. Click **Create pull request**.
+4. A teammate or the owner checks it and clicks **Merge pull request**.
+5. Tell the group that new code is ready.
+
+#### Everyone: see the latest code
 
 ```powershell
 git switch develop
 git pull origin develop
 ```
 
-If GitHub asks you to sign in when pushing, use your own GitHub account. Do not commit `app/config/database.local.php`, app keys, passwords, or private reports. If a member does not have write access, they can fork the repository and open a pull request from their fork instead.
+If you are in the middle of your own task, stay on your branch, commit your work, then run `git pull origin develop`.
+
+If the app says the database needs an upgrade, back up your database and run `& 'C:\xampp\php\php.exe' database\migrate.php`.
+
+#### Owner: update `main`
+
+When `develop` is tested and working, create a pull request with **base** `main` and **compare** `develop`, then merge it.
+
+#### Please remember
+
+- Do not upload `database.local.php`, passwords, keys or report files.
+- Agree who is changing which file, so two people do not edit the same lines.
+- If Git says there is a **conflict**, stop and ask the team for help.
