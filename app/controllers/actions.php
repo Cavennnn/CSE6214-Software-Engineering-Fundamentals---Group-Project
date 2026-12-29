@@ -86,8 +86,9 @@ switch ($action) {
         $pdo->beginTransaction();
         try {
             $statement = $pdo->prepare(
-                'SELECT id, provider_id, title, quantity_available, status, expires_at
-                 FROM listings WHERE id = ? FOR UPDATE'
+                "SELECT l.id, l.provider_id, l.title, l.quantity_available, l.status, l.expires_at
+                 FROM listings l JOIN users u ON u.id = l.provider_id AND u.status = 'active' AND u.role = 'provider'
+                 WHERE l.id = ? FOR UPDATE"
             );
             $statement->execute([$listingId]);
             $listing = $statement->fetch();
