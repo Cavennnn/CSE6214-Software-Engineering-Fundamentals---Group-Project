@@ -9,57 +9,64 @@ Food providers choose a category from a dropdown and enter separate pickup start
 - PHP 8.1 or newer
 - MySQL or MariaDB
 - XAMPP is easiest on Windows
+- Composer, when cloning the repository or when `vendor` is missing
 - A web browser
 
-The ZIP has the PHP code it needs in the `vendor` folder.
+When you clone this repository, install PHP packages by running `composer install` in the project folder. (A handover ZIP may already include `vendor`.)
 
 ## Run on a Windows computer
 
-1. Unzip the handover file to a new folder, for example `C:\FoodLoop`. Open that folder. You are in the right place if it shows `app`, `database`, `public`, and `vendor`.
-2. Open XAMPP. Start **MySQL**. You do not need to start Apache.
-3. Open PowerShell in the FoodLoop folder. Copy the sample setup file:
+1. Open the project folder. It should contain `app`, `database`, `public`, and `composer.json`. If you cloned from GitHub and `vendor` is missing, open PowerShell in this folder and run:
+
+   ```powershell
+   composer install
+   ```
+
+2. Open XAMPP and start **MySQL**. You do not need to start Apache.
+3. In PowerShell, while in the project folder, make your private settings file and open it in Notepad:
 
    ```powershell
    Copy-Item app\config\database.example.php app\config\database.local.php
+   notepad app\config\database.local.php
    ```
 
-4. Open `app\config\database.local.php`. Set your MySQL user and password. For normal XAMPP, use:
+4. In Notepad, set the database values. For a normal XAMPP setup, use:
    - Host: `127.0.0.1`
    - Port: `3306`
    - Database: `foodloop`
    - User: `root`
    - Password: blank, unless you set one
 
-   Make a private app key:
+5. Make your private app key. In PowerShell, run:
 
    ```powershell
    & 'C:\xampp\php\php.exe' -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
    ```
 
-   Copy the 64-character result into `app_key` in the setup file. This key signs pickup codes. Do not share it or add it to Git.
+   PowerShell prints a 64-character key. Select and copy the key only.
 
-   Open `app\config\database.local.php` and find:
+   Return to Notepad and find this line in `app\config\database.local.php`:
 
    ```php
    'app_key' => '',
    ```
 
-   Put the key you just made between the quotes:
+   Replace that line with the line below, pasting your copied key between the quotes instead of the placeholder:
 
    ```php
    'app_key' => 'PASTE_YOUR_64_CHARACTER_KEY_HERE',
    ```
 
-   Replace the example text with your real key, then save the file.
+   Save the file. Do not paste the key into GitHub, README files, or messages. If you use your own local database, generate your own key. If multiple people connect to the **same database**, they must use the same key; share it privately, not through GitHub.
 
-5. Open `http://localhost/phpmyadmin/`. Choose **Import** and import `database\schema.sql` for a new installation. For an existing installation, back up the database and apply each migration that has not already been used, in order: `database\migrations\20261222_collection_verification.sql`, then `database\migrations\20261226_listing_catalog.sql`. The listing migration preserves existing listings and converts their category names into selectable categories.
-6. Make sample users and food listings:
+6. Open `http://localhost/phpmyadmin/`. Choose **Import** and select `database\schema.sql` for a new database. For an existing database, back it up and apply only migrations that have not already been used, in order: `database\migrations\20261222_collection_verification.sql`, then `database\migrations\20261226_listing_catalog.sql`.
+7. In PowerShell in the project folder, create the sample users and food listings:
 
    ```powershell
    & 'C:\xampp\php\php.exe' database\seed_demo_users.php
    ```
 
-7. Start the website:
+8. Start the website:
 
    ```powershell
    & 'C:\xampp\php\php.exe' -S 127.0.0.1:8000 -t public
@@ -87,7 +94,9 @@ cp app/config/database.example.php app/config/database.local.php
 php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
 ```
 
-Add your database details and the new key to `app/config/database.local.php`. Then run:
+Open `app/config/database.local.php` in a text editor. Add your database details. Copy the 64-character key printed by PHP and replace `'app_key' => '',` with `'app_key' => 'PASTE_YOUR_64_CHARACTER_KEY_HERE',`, using your copied key instead of the placeholder. Save the file. Generate your own key for your own local database; if you use a shared database, everyone using it must use the same key and share it privately, never in GitHub.
+
+Then run:
 
 ```sh
 mysql -u root -p < database/schema.sql
@@ -159,7 +168,7 @@ These are only for local tests. Change or remove them before a public launch.
 ## For the team
 
 - Each person must create their own `app/config/database.local.php` from `app/config/database.example.php`; local database settings and `app_key` are not shared through GitHub.
-- Keep `app_key` private. Apps that use the same database must use the same key to check old pickup QR codes.
+- Keep `app_key` private. The setup steps above explain how to generate it and when a team needs to share the same key.
 - After cloning the repository, run `composer install` from the project directory if the `vendor` folder is missing.
 - Report files are not in the ZIP because they have team names and student IDs. Share them separately only with the right people.
 - Main code is in `app`, `database`, and `public`.
