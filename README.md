@@ -158,8 +158,38 @@ These are only for local tests. Change or remove them before a public launch.
 
 ## For the team
 
-- `app/config/database.local.php` is not in the ZIP. Each person must make their own copy from `database.example.php`.
+- Each person must create their own `app/config/database.local.php` from `app/config/database.example.php`; local database settings and `app_key` are not shared through GitHub.
 - Keep `app_key` private. Apps that use the same database must use the same key to check old pickup QR codes.
-- The ZIP has no Git history. Add the files to your team's shared Git repo.
+- After cloning the repository, run `composer install` from the project directory if the `vendor` folder is missing.
 - Report files are not in the ZIP because they have team names and student IDs. Share them separately only with the right people.
-- Main code is in `app`, `database`, and `public`. PHP packages are in `vendor`.
+- Main code is in `app`, `database`, and `public`.
+
+### Contributing changes to GitHub
+
+The repository is public, so anyone can clone and read it. A team member needs write access to push changes; the repository owner can grant it in **Settings > Collaborators**.
+
+Use a feature branch and a pull request so changes can be reviewed before they go into `main`. From the project directory:
+
+```powershell
+git switch main
+git pull origin main
+git switch -c feature/your-change
+```
+
+Make and test your changes, then stage only the files you intend to share, commit, and push the branch:
+
+```powershell
+git status
+git add path\to\changed-file
+git commit -m "Describe your change"
+git push -u origin feature/your-change
+```
+
+On GitHub, open a pull request from `feature/your-change` into `main`. After it is reviewed and merged, update your local `main` before starting another change:
+
+```powershell
+git switch main
+git pull origin main
+```
+
+Do not commit `app/config/database.local.php`, credentials, or private reports to the repository.
