@@ -39,6 +39,11 @@ $applied = [
     '002_coordinator_logistics' => static fn (): bool => $exists('rescued_food', 'source_pickup_status'),
     '003_collection_verification' => static fn (): bool => $exists('reservations', 'qr_token'),
     '004_listing_catalog' => static fn (): bool => $exists('listings', 'category_id'),
+    '005_reservation_expiry' => static function () use ($pdo): bool {
+        $column = $pdo->query("SHOW COLUMNS FROM reservations LIKE 'status'")->fetch(PDO::FETCH_ASSOC);
+
+        return str_contains($column['Type'], "'expired'");
+    },
 ];
 
 foreach ($applied as $name => $isApplied) {
