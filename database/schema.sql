@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS reservations (
     listing_id BIGINT UNSIGNED NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,
     quantity INT UNSIGNED NOT NULL DEFAULT 1,
-    status ENUM('reserved', 'collected', 'cancelled') NOT NULL DEFAULT 'reserved',
+    status ENUM('reserved', 'collected', 'cancelled', 'expired') NOT NULL DEFAULT 'reserved',
     qr_token VARCHAR(180) NULL,
     pickup_code CHAR(8) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -208,4 +208,10 @@ CREATE TABLE IF NOT EXISTS food_distributions (
     CONSTRAINT fk_food_distribution_coordinator FOREIGN KEY (coordinator_id) REFERENCES users(id),
     INDEX idx_food_distributions_schedule (status, scheduled_at),
     INDEX idx_food_distributions_food (food_id, status)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+    attempt_key CHAR(64) PRIMARY KEY,
+    failed_attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    window_started_at DATETIME NOT NULL
 ) ENGINE=InnoDB;

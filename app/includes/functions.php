@@ -185,6 +185,9 @@ function assert_collection_is_valid(array $reservation, array $verifier): void
     if ($reservation['status'] === 'cancelled') {
         throw new DomainException('This reservation was cancelled.');
     }
+    if ($reservation['status'] === 'expired') {
+        throw new DomainException('This reservation has expired.');
+    }
     if ($reservation['status'] !== 'reserved') {
         throw new DomainException('This reservation is no longer available.');
     }
@@ -336,6 +339,60 @@ function expire_listings(PDO $pdo): void
     $pdo->exec(
         "UPDATE listings SET status = 'expired' WHERE status IN ('active', 'sold_out') AND expires_at <= NOW()"
     );
+}
+
+function expire_reservations(PDO $pdo): void
+{
+    $due = "FROM reservations r JOIN listings l ON l.id = r.listing_id
+            WHERE r.status = 'reserved' AND l.expires_at <= NOW()";
+    if (!$pdo->query("SELECT 1 $due LIMIT 1")->fetchColumn()) {
+        return;
+    }
+
+    // The row locks stop two page loads from sending the same notice twice.
+    $pdo->beginTransaction();
+    try {
+        $rows = $pdo->query("SELECT r.id, r.user_id, l.title $due FOR UPDATE")->fetchAll();
+        $update = $pdo->prepare("UPDATE reservations SET status = 'expired' WHERE id = ?");
+        foreach ($rows as $row) {
+            $update->execute([$row['id']]);
+            notify_user($pdo, (int) $row['user_id'], 'Reservation expired', 'Your pickup of "' . $row['title'] . '" was not collected before the deadline.');
+        }
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
+}
+
+// Sign-in limit: 5 wrong passwords per email and network address in 15 minutes.
+function login_attempt_key(string $email): string
+{
+    return hash('sha256', $email . '|' . ($_SERVER['REMOTE_ADDR'] ?? ''));
+}
+
+function login_is_blocked(PDO $pdo, string $key): bool
+{
+    $statement = $pdo->prepare(
+        'SELECT 1 FROM login_attempts
+         WHERE attempt_key = ? AND failed_attempts >= 5 AND window_started_at > NOW() - INTERVAL 15 MINUTE'
+    );
+    $statement->execute([$key]);
+
+    return (bool) $statement->fetchColumn();
+}
+
+function record_failed_login(PDO $pdo, string $key): void
+{
+    // MySQL applies these assignments in order, so the count reads the old window start.
+    $pdo->prepare(
+        'INSERT INTO login_attempts (attempt_key, failed_attempts, window_started_at) VALUES (?, 1, NOW())
+         ON DUPLICATE KEY UPDATE
+           failed_attempts = IF(window_started_at > NOW() - INTERVAL 15 MINUTE, failed_attempts + 1, 1),
+           window_started_at = IF(failed_attempts = 1, NOW(), window_started_at)'
+    )->execute([$key]);
 }
 
 function role_label(string $role): string

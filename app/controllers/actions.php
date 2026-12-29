@@ -6,6 +6,10 @@ switch ($action) {
     case 'login':
         $email = strtolower(trim((string) ($_POST['email'] ?? '')));
         $password = (string) ($_POST['password'] ?? '');
+        $attemptKey = login_attempt_key($email);
+        if (login_is_blocked($pdo, $attemptKey)) {
+            throw new DomainException('Too many sign-in attempts. Please wait 15 minutes and try again.');
+        }
         $statement = $pdo->prepare(
             'SELECT id, name, email, password_hash, role, status FROM users WHERE email = ? LIMIT 1'
         );
@@ -13,8 +17,10 @@ switch ($action) {
         $account = $statement->fetch();
 
         if (!$account || $account['status'] !== 'active' || !password_verify($password, $account['password_hash'])) {
+            record_failed_login($pdo, $attemptKey);
             throw new DomainException('That email and password combination was not accepted.');
         }
+        $pdo->prepare('DELETE FROM login_attempts WHERE attempt_key = ?')->execute([$attemptKey]);
 
         session_regenerate_id(true);
         $_SESSION['user'] = [
@@ -80,8 +86,9 @@ switch ($action) {
         $pdo->beginTransaction();
         try {
             $statement = $pdo->prepare(
-                'SELECT id, provider_id, title, quantity_available, status, expires_at
-                 FROM listings WHERE id = ? FOR UPDATE'
+                "SELECT l.id, l.provider_id, l.title, l.quantity_available, l.status, l.expires_at
+                 FROM listings l JOIN users u ON u.id = l.provider_id AND u.status = 'active' AND u.role = 'provider'
+                 WHERE l.id = ? FOR UPDATE"
             );
             $statement->execute([$listingId]);
             $listing = $statement->fetch();
@@ -105,6 +112,7 @@ switch ($action) {
             $pdo->prepare('UPDATE listings SET quantity_available = ?, status = ? WHERE id = ?')
                 ->execute([$remaining, $status, $listingId]);
             notify_user($pdo, (int) $listing['provider_id'], 'New food reservation', $quantity . ' item(s) reserved from "' . $listing['title'] . '".');
+            notify_user($pdo, (int) $user['id'], 'Reservation confirmed', 'You reserved ' . $quantity . ' item(s) of "' . $listing['title'] . '".');
             $pdo->commit();
         } catch (Throwable $exception) {
             if ($pdo->inTransaction()) {
@@ -121,7 +129,7 @@ switch ($action) {
         $pdo->beginTransaction();
         try {
             $statement = $pdo->prepare(
-                "SELECT r.id, r.quantity, r.status, l.id AS listing_id, l.provider_id, l.title, l.status AS listing_status, l.expires_at
+                "SELECT r.id, r.quantity, r.status, l.id AS listing_id, l.provider_id, l.title, l.status AS listing_status, l.pickup_start, l.expires_at
                  FROM reservations r JOIN listings l ON l.id = r.listing_id
                  WHERE r.id = ? AND r.user_id = ? FOR UPDATE"
             );
@@ -130,14 +138,20 @@ switch ($action) {
             if (!$reservation || $reservation['status'] !== 'reserved') {
                 throw new DomainException('Only a current pickup can be cancelled.');
             }
+            if (strtotime($reservation['pickup_start']) <= time()) {
+                throw new DomainException('Cancellation closes when the pickup window starts.');
+            }
             $pdo->prepare("UPDATE reservations SET status = 'cancelled' WHERE id = ?")
                 ->execute([$reservationId]);
             if ($reservation['listing_status'] !== 'expired' && strtotime($reservation['expires_at']) > time()) {
+                // Stock returns to the listing; only a sold-out listing changes status.
                 $pdo->prepare(
-                    "UPDATE listings SET quantity_available = quantity_available + ?, status = 'active' WHERE id = ?"
+                    "UPDATE listings SET quantity_available = quantity_available + ?,
+                     status = IF(status = 'sold_out', 'active', status) WHERE id = ?"
                 )->execute([$reservation['quantity'], $reservation['listing_id']]);
             }
             notify_user($pdo, (int) $reservation['provider_id'], 'Reservation cancelled', 'A pickup for "' . $reservation['title'] . '" was cancelled.');
+            notify_user($pdo, (int) $user['id'], 'Reservation cancelled', 'Your pickup of "' . $reservation['title'] . '" was cancelled.');
             $pdo->commit();
         } catch (Throwable $exception) {
             if ($pdo->inTransaction()) {
@@ -156,7 +170,13 @@ switch ($action) {
         $allergenInfo = trim((string) ($_POST['allergen_info'] ?? ''));
         $location = trim((string) ($_POST['pickup_location'] ?? ''));
         $categoryId = validate_positive_integer($_POST['category_id'] ?? null, 'Category');
-        $quantity = validate_positive_integer($_POST['quantity'] ?? null, 'Quantity');
+        // An existing listing may stay at 0 portions while its details are corrected.
+        $quantity = $listingId > 0
+            ? filter_var($_POST['quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]])
+            : validate_positive_integer($_POST['quantity'] ?? null, 'Quantity');
+        if ($quantity === false) {
+            throw new DomainException('Quantity must be a whole number of zero or more.');
+        }
         $pickupStart = normalize_datetime_input((string) ($_POST['pickup_start'] ?? ''));
         $expiresAt = normalize_datetime_input((string) ($_POST['expires_at'] ?? ''));
         $priceEnabled = $_POST['price_enabled'] ?? '0';
@@ -171,6 +191,7 @@ switch ($action) {
             $title === ''
             || mb_strlen($title) > 160
             || $description === ''
+            || mb_strlen($description) > 5000
             || mb_strlen($allergenInfo) > 2000
             || $location === ''
             || mb_strlen($location) > 190
@@ -182,42 +203,67 @@ switch ($action) {
         if (!$statement->fetchColumn()) {
             throw new DomainException('Choose a valid food category.');
         }
-        if (!$pickupStart || !$expiresAt || strtotime($pickupStart) <= time() || strtotime($expiresAt) <= strtotime($pickupStart)) {
+        if (!$pickupStart || !$expiresAt || strtotime($expiresAt) <= strtotime($pickupStart) || strtotime($expiresAt) <= time()) {
+            throw new DomainException('Choose a pickup start and a later, future expiry deadline.');
+        }
+        if ($listingId === 0 && strtotime($pickupStart) <= time()) {
             throw new DomainException('Choose a future pickup start and a later expiry deadline.');
         }
 
         if ($listingId > 0) {
-            $availableQuantity = $quantity;
-            $statement = $pdo->prepare(
-                "SELECT COALESCE(SUM(quantity), 0) FROM reservations
-                 WHERE listing_id = ? AND status IN ('reserved', 'collected')"
-            );
-            $statement->execute([$listingId]);
-            $allocatedQuantity = (int) $statement->fetchColumn();
-            $statement = $pdo->prepare(
-                'SELECT COALESCE(SUM(quantity), 0) FROM redistributions WHERE listing_id = ?'
-            );
-            $statement->execute([$listingId]);
-            $allocatedQuantity += (int) $statement->fetchColumn();
-            $statement = $pdo->prepare(
-                "UPDATE listings SET title = ?, description = ?, category_id = ?, allergen_info = ?,
-                 unit_price = ?, quantity_total = GREATEST(quantity_total, ?), quantity_available = ?,
-                 pickup_location = ?, pickup_start = ?, expires_at = ?
-                 WHERE id = ? AND provider_id = ? AND status = 'active'"
-            );
-            $statement->execute([
-                $title, $description, $categoryId, $allergenInfo, $unitPrice,
-                $availableQuantity + $allocatedQuantity, $availableQuantity, $location,
-                $pickupStart, $expiresAt, $listingId, $user['id'],
-            ]);
-            if ($statement->rowCount() === 0) {
-                $exists = $pdo->prepare(
-                    "SELECT id FROM listings WHERE id = ? AND provider_id = ? AND status = 'active'"
+            $pdo->beginTransaction();
+            try {
+                $statement = $pdo->prepare(
+                    "SELECT quantity_available, pickup_start FROM listings
+                     WHERE id = ? AND provider_id = ? AND status IN ('active', 'sold_out') FOR UPDATE"
                 );
-                $exists->execute([$listingId, $user['id']]);
-                if (!$exists->fetch()) {
+                $statement->execute([$listingId, $user['id']]);
+                $current = $statement->fetch();
+                if (!$current) {
                     throw new DomainException('That listing cannot be edited.');
                 }
+                // The form only holds minutes. An unchanged start may already be in the past.
+                if (substr($current['pickup_start'], 0, 16) === substr($pickupStart, 0, 16)) {
+                    $pickupStart = $current['pickup_start'];
+                } elseif (strtotime($pickupStart) <= time()) {
+                    throw new DomainException('A new pickup start must be in the future.');
+                }
+                // Apply the provider's change to the current stock, so reservations made
+                // while the form was open are not overwritten.
+                $seen = filter_var($_POST['original_quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+                $availableQuantity = $seen === false
+                    ? $quantity
+                    : (int) $current['quantity_available'] + $quantity - $seen;
+                if ($availableQuantity < 0) {
+                    throw new DomainException('Portions were reserved while you were editing. Reload and check the quantity.');
+                }
+                $statement = $pdo->prepare(
+                    "SELECT COALESCE(SUM(quantity), 0) FROM reservations
+                     WHERE listing_id = ? AND status IN ('reserved', 'collected')"
+                );
+                $statement->execute([$listingId]);
+                $allocatedQuantity = (int) $statement->fetchColumn();
+                $statement = $pdo->prepare(
+                    'SELECT COALESCE(SUM(quantity), 0) FROM redistributions WHERE listing_id = ?'
+                );
+                $statement->execute([$listingId]);
+                $allocatedQuantity += (int) $statement->fetchColumn();
+                $pdo->prepare(
+                    'UPDATE listings SET title = ?, description = ?, category_id = ?, allergen_info = ?,
+                     unit_price = ?, quantity_total = GREATEST(quantity_total, ?), quantity_available = ?,
+                     status = ?, pickup_location = ?, pickup_start = ?, expires_at = ? WHERE id = ?'
+                )->execute([
+                    $title, $description, $categoryId, $allergenInfo, $unitPrice,
+                    $availableQuantity + $allocatedQuantity, $availableQuantity,
+                    $availableQuantity === 0 ? 'sold_out' : 'active', $location,
+                    $pickupStart, $expiresAt, $listingId,
+                ]);
+                $pdo->commit();
+            } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $exception;
             }
             set_flash('success', 'The listing has been updated.');
         } else {
@@ -254,7 +300,7 @@ switch ($action) {
         $description = trim((string) ($_POST['description'] ?? ''));
         $quantity = filter_var($_POST['quantity_kg'] ?? null, FILTER_VALIDATE_FLOAT);
         $listingId = (int) ($_POST['listing_id'] ?? 0);
-        if ($category === '' || mb_strlen($category) > 80 || $description === '' || $quantity === false || $quantity <= 0 || $quantity > 999999) {
+        if ($category === '' || mb_strlen($category) > 80 || $description === '' || mb_strlen($description) > 5000 || $quantity === false || $quantity <= 0 || $quantity > 999999) {
             throw new DomainException('Enter a category, a positive estimated weight, and a short description.');
         }
         if ($listingId > 0) {
@@ -282,8 +328,8 @@ switch ($action) {
         $user = require_role(['coordinator']);
         $reportId = validate_positive_integer($_POST['report_id'] ?? null, 'Report');
         $notes = trim((string) ($_POST['resolution_notes'] ?? ''));
-        if ($notes === '') {
-            throw new DomainException('Add a short resolution note before closing the report.');
+        if ($notes === '' || mb_strlen($notes) > 2000) {
+            throw new DomainException('Add a resolution note of up to 2,000 characters before closing the report.');
         }
         $statement = $pdo->prepare(
             "UPDATE waste_reports SET status = 'resolved', coordinator_id = ?, resolution_notes = ?, resolved_at = NOW()
