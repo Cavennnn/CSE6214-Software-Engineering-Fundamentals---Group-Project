@@ -295,7 +295,8 @@ if ($tab === 'forecast') {
     $data['forecast'] = $pdo->query(
         "SELECT c.name AS category,
                 COUNT(r.id) AS reservations_30_days,
-                ROUND(COUNT(r.id) / 30 * 7, 1) AS forecast_next_7_days,
+                COALESCE(SUM(r.quantity), 0) AS reserved_portions_30_days,
+                ROUND(SUM(r.quantity) / 30 * 7, 1) AS forecast_next_7_days,
                 COALESCE(SUM(CASE WHEN r.status = 'collected' THEN r.quantity ELSE 0 END), 0) AS collected_30_days
          FROM listings l JOIN categories c ON c.id = l.category_id
          LEFT JOIN reservations r ON r.listing_id = l.id AND r.status <> 'cancelled'
