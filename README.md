@@ -175,9 +175,26 @@ These are only for local tests. Change or remove them before a public launch.
 
 ### Contributing changes to GitHub
 
-The repository is public, so anyone can clone and read it. A team member needs write access to push changes; the repository owner can grant it in **Settings > Collaborators**.
+The repository is public, so anyone can view and clone it. Only people with write access can push branches to this repository.
 
-Use a feature branch and a pull request so changes can be reviewed before they go into `main`. From the project directory:
+#### Repository owner: give a team member access
+
+1. Ask the member for their GitHub username.
+2. Open the repository on GitHub and select **Settings**.
+3. In the sidebar, open **Collaborators** (it may be named **Collaborators and teams**).
+4. Select **Add people**, enter their username, and send the invitation.
+5. Ask them to accept the GitHub invitation. They must use their own GitHub account; do not share your password or app key.
+
+#### Team member: push a change
+
+After accepting the invitation, open PowerShell and clone the repository. You only need to clone it once:
+
+```powershell
+git clone https://github.com/Cavennnn/CSE6214-Software-Engineering-Fundamentals---Group-Project.git
+cd CSE6214-Software-Engineering-Fundamentals---Group-Project
+```
+
+Before starting work, get the latest `main` and make a feature branch. Replace `your-change` with a short name for the work:
 
 ```powershell
 git switch main
@@ -185,7 +202,7 @@ git pull origin main
 git switch -c feature/your-change
 ```
 
-Make and test your changes, then stage only the files you intend to share, commit, and push the branch:
+Make and test the changes. Stage only the files you intend to share, then commit and push your branch:
 
 ```powershell
 git status
@@ -194,11 +211,11 @@ git commit -m "Describe your change"
 git push -u origin feature/your-change
 ```
 
-On GitHub, open a pull request from `feature/your-change` into `main`. After it is reviewed and merged, update your local `main` before starting another change:
+On GitHub, open a pull request with **base** `main` and **compare** `feature/your-change`. The owner reviews and merges it. After it is merged, update your local `main` before starting another change:
 
 ```powershell
 git switch main
 git pull origin main
 ```
 
-Do not commit `app/config/database.local.php`, credentials, or private reports to the repository.
+If GitHub asks you to sign in when pushing, use your own GitHub account. Do not commit `app/config/database.local.php`, app keys, passwords, or private reports. If a member does not have write access, they can fork the repository and open a pull request from their fork instead.
