@@ -28,6 +28,7 @@ if (!is_file(__DIR__ . '/../vendor/autoload.php')) {
         $pdo->query('SELECT qr_token, pickup_code, collected_by FROM reservations LIMIT 0');
         $pdo->query('SELECT reservation_id FROM reservation_rewards LIMIT 0');
         $pdo->query('SELECT verifier_id FROM collection_manual_rate_limits LIMIT 0');
+        $pdo->query('SELECT attempt_key FROM login_attempts LIMIT 0');
         $statusColumn = $pdo->query("SHOW COLUMNS FROM reservations LIKE 'status'")->fetch();
         if (!str_contains($statusColumn['Type'], "'expired'")) {
             throw new RuntimeException('Your FoodLoop database needs an upgrade. Back it up, then run php database/migrate.php.');
@@ -35,10 +36,28 @@ if (!is_file(__DIR__ . '/../vendor/autoload.php')) {
     } catch (PDOException $exception) {
         $setupError = in_array($exception->getCode(), ['42S02', '42S22'], true)
             ? 'FoodLoop database tables or migrations are missing. Import database/schema.sql for a new install, or back up an existing database and run php database/migrate.php.'
-            : 'Could not connect to MySQL or verify the FoodLoop schema. Check the local database settings and import database/schema.sql. Details: ' . $exception->getMessage();
+            : 'Could not connect to MySQL or verify the FoodLoop schema. Check the local database settings and import database/schema.sql. The details are in the PHP error log.';
+        error_log('FoodLoop setup: ' . $exception->getMessage());
     } catch (RuntimeException $exception) {
         $setupError = $exception->getMessage();
     }
+}
+
+function handle_action_error(string $message): void
+{
+    if (in_array($_POST['action'] ?? '', ['validate_collection', 'complete_collection'], true)) {
+        json_response(['error' => $message], str_starts_with($message, 'Too many incorrect pickup codes.') ? 429 : 422);
+    }
+    set_flash('error', $message);
+    $returnTab = is_string($_POST['return_tab'] ?? null) ? $_POST['return_tab'] : '';
+    if ($returnTab === 'register') {
+        redirect('index.php?mode=register');
+    }
+    if ($returnTab === 'login') {
+        redirect('index.php?mode=login');
+    }
+    $safeTabs = ['home', 'explore', 'pickups', 'listings', 'network', 'stock', 'distribution', 'waste', 'collect', 'forecast', 'users', 'notifications'];
+    redirect('index.php?tab=' . (in_array($returnTab, $safeTabs, true) ? rawurlencode($returnTab) : 'home'));
 }
 
 if ($setupError !== null) {
@@ -78,20 +97,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         require __DIR__ . '/../app/controllers/actions.php';
     } catch (DomainException $exception) {
-        if (in_array($_POST['action'] ?? '', ['validate_collection', 'complete_collection'], true)) {
-            $status = str_starts_with($exception->getMessage(), 'Too many incorrect pickup codes.') ? 429 : 422;
-            json_response(['error' => $exception->getMessage()], $status);
-        }
-        set_flash('error', $exception->getMessage());
-        $returnTab = (string) ($_POST['return_tab'] ?? '');
-        if ($returnTab === 'register') {
-            redirect('index.php?mode=register');
-        }
-        if ($returnTab === 'login') {
-            redirect('index.php?mode=login');
-        }
-        $safeTabs = ['home', 'explore', 'pickups', 'listings', 'network', 'stock', 'distribution', 'waste', 'collect', 'forecast', 'users', 'notifications'];
-        redirect('index.php?tab=' . (in_array($returnTab, $safeTabs, true) ? rawurlencode($returnTab) : 'home'));
+        handle_action_error($exception->getMessage());
+    } catch (Throwable $exception) {
+        error_log('FoodLoop action failed: ' . $exception);
+        handle_action_error('Something went wrong and nothing was saved. Check your details and try again.');
     }
 }
 

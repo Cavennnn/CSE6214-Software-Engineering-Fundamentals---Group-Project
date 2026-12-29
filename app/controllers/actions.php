@@ -6,6 +6,10 @@ switch ($action) {
     case 'login':
         $email = strtolower(trim((string) ($_POST['email'] ?? '')));
         $password = (string) ($_POST['password'] ?? '');
+        $attemptKey = login_attempt_key($email);
+        if (login_is_blocked($pdo, $attemptKey)) {
+            throw new DomainException('Too many sign-in attempts. Please wait 15 minutes and try again.');
+        }
         $statement = $pdo->prepare(
             'SELECT id, name, email, password_hash, role, status FROM users WHERE email = ? LIMIT 1'
         );
@@ -13,8 +17,10 @@ switch ($action) {
         $account = $statement->fetch();
 
         if (!$account || $account['status'] !== 'active' || !password_verify($password, $account['password_hash'])) {
+            record_failed_login($pdo, $attemptKey);
             throw new DomainException('That email and password combination was not accepted.');
         }
+        $pdo->prepare('DELETE FROM login_attempts WHERE attempt_key = ?')->execute([$attemptKey]);
 
         session_regenerate_id(true);
         $_SESSION['user'] = [
@@ -178,6 +184,7 @@ switch ($action) {
             $title === ''
             || mb_strlen($title) > 160
             || $description === ''
+            || mb_strlen($description) > 5000
             || mb_strlen($allergenInfo) > 2000
             || $location === ''
             || mb_strlen($location) > 190
@@ -261,7 +268,7 @@ switch ($action) {
         $description = trim((string) ($_POST['description'] ?? ''));
         $quantity = filter_var($_POST['quantity_kg'] ?? null, FILTER_VALIDATE_FLOAT);
         $listingId = (int) ($_POST['listing_id'] ?? 0);
-        if ($category === '' || mb_strlen($category) > 80 || $description === '' || $quantity === false || $quantity <= 0 || $quantity > 999999) {
+        if ($category === '' || mb_strlen($category) > 80 || $description === '' || mb_strlen($description) > 5000 || $quantity === false || $quantity <= 0 || $quantity > 999999) {
             throw new DomainException('Enter a category, a positive estimated weight, and a short description.');
         }
         if ($listingId > 0) {
@@ -289,8 +296,8 @@ switch ($action) {
         $user = require_role(['coordinator']);
         $reportId = validate_positive_integer($_POST['report_id'] ?? null, 'Report');
         $notes = trim((string) ($_POST['resolution_notes'] ?? ''));
-        if ($notes === '') {
-            throw new DomainException('Add a short resolution note before closing the report.');
+        if ($notes === '' || mb_strlen($notes) > 2000) {
+            throw new DomainException('Add a resolution note of up to 2,000 characters before closing the report.');
         }
         $statement = $pdo->prepare(
             "UPDATE waste_reports SET status = 'resolved', coordinator_id = ?, resolution_notes = ?, resolved_at = NOW()
