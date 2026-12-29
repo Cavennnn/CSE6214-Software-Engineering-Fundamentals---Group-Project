@@ -2,5 +2,8 @@
   "require": {
     "chillerlan/php-qrcode": "^5.0",
     "php": ">=8.1"
+  },
+  "scripts": {
+    "test": "@php tests/run.php"
   }
 }
