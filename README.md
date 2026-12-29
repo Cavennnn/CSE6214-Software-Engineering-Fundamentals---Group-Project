@@ -194,11 +194,11 @@ git clone https://github.com/Cavennnn/CSE6214-Software-Engineering-Fundamentals-
 cd CSE6214-Software-Engineering-Fundamentals---Group-Project
 ```
 
-Before starting work, get the latest `main` and make a feature branch. Replace `your-change` with a short name for the work:
+Before starting work, get the latest `develop` and make a feature branch. Replace `your-change` with a short name for the work:
 
 ```powershell
-git switch main
-git pull origin main
+git switch develop
+git pull origin develop
 git switch -c feature/your-change
 ```
 
@@ -211,11 +211,11 @@ git commit -m "Describe your change"
 git push -u origin feature/your-change
 ```
 
-On GitHub, open a pull request with **base** `main` and **compare** `feature/your-change`. The owner reviews and merges it. After it is merged, update your local `main` before starting another change:
+On GitHub, open a pull request with **base** `develop` and **compare** `feature/your-change`. The owner reviews and merges it. `main` receives only tested releases from `develop`. After it is merged, update your local `develop` before starting another change:
 
 ```powershell
-git switch main
-git pull origin main
+git switch develop
+git pull origin develop
 ```
 
 If GitHub asks you to sign in when pushing, use your own GitHub account. Do not commit `app/config/database.local.php`, app keys, passwords, or private reports. If a member does not have write access, they can fork the repository and open a pull request from their fork instead.
