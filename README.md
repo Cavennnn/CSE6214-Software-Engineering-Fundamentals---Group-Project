@@ -165,6 +165,16 @@ The seed tool makes these test accounts. The password for all is `FoodLoopDemo12
 
 These are only for local tests. Change or remove them before a public launch.
 
+## Run the tests
+
+Start MySQL, then run this from the project folder:
+
+```powershell
+& 'C:\xampp\php\php.exe' tests\run.php
+```
+
+The tests use their own `foodloop_test` database and a temporary copy of the app. Your data and settings are not touched. If your MySQL is not on port 3306 with user `root` and no password, set `FOODLOOP_TEST_PORT`, `FOODLOOP_TEST_USER` and `FOODLOOP_TEST_PASS` first.
+
 ## For the team
 
 - Each person must create their own `app/config/database.local.php` from `app/config/database.example.php`; local database settings and `app_key` are not shared through GitHub.
