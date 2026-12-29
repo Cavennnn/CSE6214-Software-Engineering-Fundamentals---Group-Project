@@ -105,6 +105,7 @@ switch ($action) {
             $pdo->prepare('UPDATE listings SET quantity_available = ?, status = ? WHERE id = ?')
                 ->execute([$remaining, $status, $listingId]);
             notify_user($pdo, (int) $listing['provider_id'], 'New food reservation', $quantity . ' item(s) reserved from "' . $listing['title'] . '".');
+            notify_user($pdo, (int) $user['id'], 'Reservation confirmed', 'You reserved ' . $quantity . ' item(s) of "' . $listing['title'] . '".');
             $pdo->commit();
         } catch (Throwable $exception) {
             if ($pdo->inTransaction()) {
@@ -143,6 +144,7 @@ switch ($action) {
                 )->execute([$reservation['quantity'], $reservation['listing_id']]);
             }
             notify_user($pdo, (int) $reservation['provider_id'], 'Reservation cancelled', 'A pickup for "' . $reservation['title'] . '" was cancelled.');
+            notify_user($pdo, (int) $user['id'], 'Reservation cancelled', 'Your pickup of "' . $reservation['title'] . '" was cancelled.');
             $pdo->commit();
         } catch (Throwable $exception) {
             if ($pdo->inTransaction()) {
