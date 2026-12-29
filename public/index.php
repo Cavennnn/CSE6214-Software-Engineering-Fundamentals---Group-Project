@@ -28,6 +28,10 @@ if (!is_file(__DIR__ . '/../vendor/autoload.php')) {
         $pdo->query('SELECT qr_token, pickup_code, collected_by FROM reservations LIMIT 0');
         $pdo->query('SELECT reservation_id FROM reservation_rewards LIMIT 0');
         $pdo->query('SELECT verifier_id FROM collection_manual_rate_limits LIMIT 0');
+        $statusColumn = $pdo->query("SHOW COLUMNS FROM reservations LIKE 'status'")->fetch();
+        if (!str_contains($statusColumn['Type'], "'expired'")) {
+            throw new RuntimeException('Your FoodLoop database needs an upgrade. Back it up, then run php database/migrate.php.');
+        }
     } catch (PDOException $exception) {
         $setupError = in_array($exception->getCode(), ['42S02', '42S22'], true)
             ? 'FoodLoop database tables or migrations are missing. Import database/schema.sql for a new install, or back up an existing database and run php database/migrate.php.'
@@ -46,6 +50,7 @@ if ($setupError !== null) {
 }
 
 expire_listings($pdo);
+expire_reservations($pdo);
 
 if (current_user()) {
     $statement = $pdo->prepare(

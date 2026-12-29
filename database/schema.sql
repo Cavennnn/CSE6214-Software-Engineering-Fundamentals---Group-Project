@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS reservations (
     listing_id BIGINT UNSIGNED NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,
     quantity INT UNSIGNED NOT NULL DEFAULT 1,
-    status ENUM('reserved', 'collected', 'cancelled') NOT NULL DEFAULT 'reserved',
+    status ENUM('reserved', 'collected', 'cancelled', 'expired') NOT NULL DEFAULT 'reserved',
     qr_token VARCHAR(180) NULL,
     pickup_code CHAR(8) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

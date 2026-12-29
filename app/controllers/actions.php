@@ -121,7 +121,7 @@ switch ($action) {
         $pdo->beginTransaction();
         try {
             $statement = $pdo->prepare(
-                "SELECT r.id, r.quantity, r.status, l.id AS listing_id, l.provider_id, l.title, l.status AS listing_status, l.expires_at
+                "SELECT r.id, r.quantity, r.status, l.id AS listing_id, l.provider_id, l.title, l.status AS listing_status, l.pickup_start, l.expires_at
                  FROM reservations r JOIN listings l ON l.id = r.listing_id
                  WHERE r.id = ? AND r.user_id = ? FOR UPDATE"
             );
@@ -130,11 +130,16 @@ switch ($action) {
             if (!$reservation || $reservation['status'] !== 'reserved') {
                 throw new DomainException('Only a current pickup can be cancelled.');
             }
+            if (strtotime($reservation['pickup_start']) <= time()) {
+                throw new DomainException('Cancellation closes when the pickup window starts.');
+            }
             $pdo->prepare("UPDATE reservations SET status = 'cancelled' WHERE id = ?")
                 ->execute([$reservationId]);
             if ($reservation['listing_status'] !== 'expired' && strtotime($reservation['expires_at']) > time()) {
+                // Stock returns to the listing; only a sold-out listing changes status.
                 $pdo->prepare(
-                    "UPDATE listings SET quantity_available = quantity_available + ?, status = 'active' WHERE id = ?"
+                    "UPDATE listings SET quantity_available = quantity_available + ?,
+                     status = IF(status = 'sold_out', 'active', status) WHERE id = ?"
                 )->execute([$reservation['quantity'], $reservation['listing_id']]);
             }
             notify_user($pdo, (int) $reservation['provider_id'], 'Reservation cancelled', 'A pickup for "' . $reservation['title'] . '" was cancelled.');
