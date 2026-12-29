@@ -44,6 +44,7 @@ $applied = [
 
         return str_contains($column['Type'], "'expired'");
     },
+    '006_login_attempts' => static fn (): bool => $exists('login_attempts'),
 ];
 
 foreach ($applied as $name => $isApplied) {

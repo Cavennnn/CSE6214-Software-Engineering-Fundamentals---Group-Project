@@ -14,7 +14,7 @@ $fresh = $columns();
 
 // Rebuild the layout from before the migrations.
 $t->db->exec('SET FOREIGN_KEY_CHECKS = 0');
-foreach (['food_distributions', 'rescued_food', 'coordinator_contacts', 'reservation_rewards', 'collection_manual_rate_limits', 'listings', 'categories', 'reservations'] as $table) {
+foreach (['food_distributions', 'rescued_food', 'coordinator_contacts', 'reservation_rewards', 'collection_manual_rate_limits', 'login_attempts', 'listings', 'categories', 'reservations'] as $table) {
     $t->db->exec("DROP TABLE IF EXISTS $table");
 }
 $t->db->exec('SET FOREIGN_KEY_CHECKS = 1');
