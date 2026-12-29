@@ -2,7 +2,10 @@
 .env
 .env.*
 !.env.example
-/app/config/database.php
+/app/config/database.local.php
+/local-https/
+/public/foodloop-local-ca.cer
+/public/foodloop-local-ca.mobileconfig
 
 # Dependencies
 /vendor/
