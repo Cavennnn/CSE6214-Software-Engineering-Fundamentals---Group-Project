@@ -1,5 +1,18 @@
 # FoodLoop team task plan
 
+## Status on 29 December 2026
+
+| State | Tasks |
+| --- | --- |
+| Done and covered by `tests/run.php` | T03, T04, T05, T06, T07, T08, T09, T13 |
+| Partly done | T01 (branch protection is still to be set on GitHub), T18 (README updated; the report is not) |
+| Needs a team decision | T11 (points policy), T12 (administrator access), then T14 |
+| Needs people and devices | T10 (real phones), T16 (browsers and accessibility), T17 (backup and restore) |
+| Not started | T15 (concurrency and performance) |
+| Not needed for now | T02 (only useful if several people will edit the large files at once) |
+
+**Existing databases must be upgraded:** back up, then run `php database/migrate.php`.
+
 ## Workflow
 
 Feature branch → develop → commit → push → pull request → code review → merge into `develop` → integration testing → release into `main`.
@@ -81,7 +94,6 @@ File names are the current ones; after T02 each tab and action group has its own
 
 ## Coordination
 
-- Start feature work only after T02 is merged.
 - T05, T06 and T14 change the schema: the Lead assigns migration numbers and merges them one at a time.
 - Merge order: T06 before T07 and T14; T12 before T14.
 - A and B agree listing rules before T08 and T09.
