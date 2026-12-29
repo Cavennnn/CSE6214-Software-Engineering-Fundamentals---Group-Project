@@ -7,7 +7,7 @@ function h($value): string
 
 function redirect(string $url = 'index.php'): void
 {
-    header('Location: ' . $url);1
+    header('Location: ' . $url);
     exit;
 }
 
